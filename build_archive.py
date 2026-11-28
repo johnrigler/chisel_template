@@ -70,4 +70,10 @@ key = '"chisel.portal.recentDisplay.v1"'
 if s.count(key) != 1:
     raise SystemExit("Upstream cache key changed; review archive build.")
 store.write_text(s.replace(key, json.dumps("chisel.archive." + name + ".recentDisplay.v1")))
+# Service Worker cache names must not collide with other Pages project sites.
+worker = out / "service-worker.js"
+worker.write_text(worker.read_text().replace("chisel-shell-", "chisel-archive-" + name + "-shell-"))
+# The upstream boot code requests this script unconditionally.
+(out / "data-bundled").mkdir()
+(out / "data-bundled/portal-first-page.js").write_text("window.CHISEL_PORTAL_FIRST_PAGE = {transactions: []};\n")
 print("Static archive assembled:", out)
