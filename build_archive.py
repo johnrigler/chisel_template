@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Assemble a static archive from a pinned Chisel checkout (build time only)."""
 import datetime as dt
+import base64
+import hashlib
 import json
 import re
 import shutil
@@ -56,12 +58,26 @@ for directory in ("vendor", "fixtures/etch", "THIRD_PARTY_LICENSES"):
 shutil.copytree(ROOT / "data", out / "data")
 for file in ("archive.json", "chisel.portal.config.json"):
     shutil.copy2(ROOT / file, out / file)
-# Remove the upstream inline global-feed preview, including its origin-wide cache read.
+# Keep the boot preview but use only this archive's bundle and cache.
+# The template must never inherit the upstream Chisel bundle.
+shutil.copy2(ROOT / "bundled.json", out / "bundled.json")
 page = out / "index.html"
 html = page.read_text()
-html, count = re.subn(r"<script>\s*\(function\(\)\{\s*if\(document\.body\.dataset\.mode!==\"portal\"\)return;\s*const list=document\.getElementById\(\"portalTransactionList\"\);.*?</script>", "", html, flags=re.S)
-if count != 1:
+boot = re.search(r'<script>(\s*\(async function\(\)\{\s*if\(document\.body\.dataset\.mode!=="portal"\)return;\s*const list=document\.getElementById\("portalTransactionList"\);.*?</script>)', html, flags=re.S)
+if not boot:
     raise SystemExit("Upstream boot preview changed; review archive build.")
+old = boot.group(1).removesuffix("</script>")
+new = old.replace('"chisel.portal.recentDisplay.v1"', json.dumps("chisel.archive." + name + ".recentDisplay.v1"))
+# Reject bundle rows outside this archive's UTC date range.
+needle = "            if(!rows.length)return;\n            const preview="
+if new.count(needle) != 1:
+    raise SystemExit("Upstream bundle filter changed.")
+new = new.replace(needle, "            rows=rows.filter(r=>Number.isFinite(r.time)&&r.time>0&&r.time>=" + str(int(low)) + "&&r.time<" + str(int(high)) + ");\n" + needle, 1)
+def script_hash(body):
+    return "sha256-" + base64.b64encode(hashlib.sha256(body.encode("utf-8")).digest()).decode("ascii")
+if html.count(script_hash(old)) != 1:
+    raise SystemExit("Upstream boot preview CSP hash changed.")
+html = html.replace(old, new, 1).replace(script_hash(old), script_hash(new), 1)
 page.write_text(html)
 # Namespace the recent-feed cache so archive previews do not inherit the main feed.
 store = out / "chisel.portal.store.js"
@@ -100,7 +116,7 @@ html = page.read_text()
 label = "Chisel " + (m.group(1) if m else "Legacy" if name.lower() == "chisel_legacy" else "Archive")
 html = html.replace("<h1>Chisel</h1>", "<h1>" + label + "</h1>", 1)
 html = html.replace('value="https://rigler.org/chisel_data/"', 'value=""', 1)
-html = re.sub(r'(<script src="chisel\.portal\.js\?rev=)[^"]+', r'\g<1>archive-isolation-v1', html)
+html = re.sub(r'(<script src="chisel\.portal\.js\?rev=)([^"]+)', r'\g<1>\g<2>-archive-isolation-v2', html)
 page.write_text(html)
 worker = out / "service-worker.js"
 worker.write_text(worker.read_text().replace("-shell-v71", "-shell-v71-isolation1"))

@@ -18,6 +18,7 @@ GitHub does not automatically copy the Pages or template settings into generated
 ## Files
 
 - `archive.json`: archive naming/time policy and pinned upstream core revision.
+- `bundled.json`: empty starter snapshot; replace using Portal's SAVE BUNDLED.JSON button. Literal line breaks inside quoted titles are supported by Chisel, but are not strict JSON. The boot preview filters entries by archive year.
 - `chisel.portal.config.json`: local catalog defaults, with automatic global discovery disabled.
 - `data/manifest.json`: local catalog manifest.
 - `data/index/portal.index.json`: initially empty Chisel-format index.
@@ -35,7 +36,7 @@ A locally assembled `_site` can also be published to IPFS.
 
 ```sh
 git clone https://github.com/johnrigler/chisel.git core
-git -C core checkout f2bcbb568f44461a48776feaefdb70d632fd9c50
+git -C core checkout 7b3c6e1ea4ffe934aed55b885816691c8edb6ba8
 python3 build_archive.py core _site chisel_2022
 python3 -m http.server 8000 --directory _site
 ```
